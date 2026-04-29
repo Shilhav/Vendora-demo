@@ -1,0 +1,18 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.venv/
+*.log
+
+# Real pipeline output (real vendor data) - never commit
+out/
+
+# Salt for demo redaction (irreversibility relies on local-only storage)
+demo/.salt
+
+# Reviewer decisions may contain reviewer names / free-text comments
+demo/reviews.jsonl
+
+# Local secrets file (Streamlit Cloud uses repo-less secrets UI)
+.streamlit/secrets.toml
