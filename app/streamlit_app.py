@@ -17,6 +17,7 @@ Run via `vc app` (the CLI sets up sys.path and forwards `--candidates`,
 from __future__ import annotations
 
 import argparse
+import hmac
 import os
 import sys
 from datetime import datetime, timedelta
@@ -73,6 +74,49 @@ DECISION_LABELS = {
 # --------------------------------------------------------------------------
 # Args + data loaders
 # --------------------------------------------------------------------------
+
+
+def _check_password() -> bool:
+    """Block the app behind a shared-secret password gate.
+
+    The expected password is read from ``st.secrets["APP_PASSWORD"]``. If no
+    such secret is configured the gate is disabled, so local development with
+    ``streamlit run`` keeps working without a password.
+
+    Comparison is constant-time. The entered value is cleared from session
+    state on a correct match so it does not linger across reruns.
+    """
+    try:
+        expected = st.secrets["APP_PASSWORD"]
+    except (KeyError, FileNotFoundError, Exception):  # noqa: BLE001
+        return True
+    if not expected:
+        return True
+    if st.session_state.get("password_ok") is True:
+        return True
+
+    def _on_submit() -> None:
+        entered = st.session_state.get("_password_input", "")
+        if hmac.compare_digest(
+            entered.encode("utf-8"), str(expected).encode("utf-8")
+        ):
+            st.session_state["password_ok"] = True
+            st.session_state["_password_input"] = ""
+        else:
+            st.session_state["password_ok"] = False
+
+    st.markdown("### Vendora")
+    st.caption("Enter the access password to continue.")
+    st.text_input(
+        "Password",
+        type="password",
+        key="_password_input",
+        on_change=_on_submit,
+        label_visibility="collapsed",
+    )
+    if st.session_state.get("password_ok") is False:
+        st.error("Incorrect password.")
+    return False
 
 
 def _is_demo_mode() -> bool:
@@ -1180,13 +1224,13 @@ def _render_sidebar(
 ) -> None:
     if APP_ICON_PATH.exists():
         logo_col, title_col = st.sidebar.columns([1, 3])
-        logo_col.image(str(APP_ICON_PATH), use_container_width=True)
+        logo_col.image(str(APP_ICON_PATH), width=56)
         with title_col:
             st.markdown("### Vendora")
-            st.caption("LLM proposes · You approve")
+            st.caption("Open the box on vendor risk.")
     else:
         st.sidebar.markdown("### Vendora")
-        st.sidebar.caption("LLM proposes · You approve")
+        st.sidebar.caption("Open the box on vendor risk.")
     st.sidebar.divider()
 
     page_choice = st.sidebar.radio("Page", PAGES, key="page")
@@ -1251,6 +1295,9 @@ def main() -> None:
         initial_sidebar_state="expanded",
     )
     apply_theme()
+
+    if not _check_password():
+        st.stop()
 
     _ensure_session_defaults()
 
